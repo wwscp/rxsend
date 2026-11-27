@@ -79,7 +79,7 @@
     <span class="label">NOW PLAYING</span><span id="trackName">—</span>
   </div>
 
-  <audio id="bgm" preload="auto" autoplay muted></audio>
+  <audio id="bgm" preload="auto"></audio>
 
 <script>
   const tracks = [
@@ -87,19 +87,21 @@
     { src: 'music/zhongri-legacy.mp3',           name: '终日 Legacy — 浦栗子SpuChestnut' },
     { src: 'music/habits.mp3',                   name: 'Habits — Mr.Kitty / PASTEL GHOST' },
     { src: 'music/give-up-the-fantasy.mp3',     name: 'Give Up The Fantasy — EREAL' },
-    { src: 'music/meant-to-be.m4a',              name: 'Meant To Be' },
-    { src: 'music/onomatope.m4a',               name: 'オノマトペ (拟声词) — 羽生まゐご / りりあ。' },
-    { src: 'music/take-me-hand.m4a',             name: 'Take Me Hand' },
-    { src: 'music/everything-goes-on.m4a',      name: 'Everything Goes On' },
-    { src: 'music/by-your-side.m4a',             name: 'By Your Side' }
+    { src: 'music/meant-to-be.mp3',              name: 'Meant To Be' },
+    { src: 'music/onomatope.mp3',               name: 'オノマトペ (拟声词) — 羽生まゐご / りりあ。' },
+    { src: 'music/take-me-hand.mp3',             name: 'Take Me Hand' },
+    { src: 'music/everything-goes-on.mp3',      name: 'Everything Goes On' },
+    { src: 'music/by-your-side.mp3',             name: 'By Your Side' }
   ];
 
   const bgm = document.getElementById('bgm');
   const trackName = document.getElementById('trackName');
-  bgm.volume = 0.45;
+  const BASE_VOLUME = 0.45;
+  let musicVolume = 1;        // GMod 传入的玩家音乐音量（0~1）
+  bgm.volume = BASE_VOLUME;
+  bgm.muted = false;
 
   let current = -1;
-  let unlocked = false;
   let nextBlobUrl = null;
   let nextIdx = -1;
 
@@ -108,6 +110,9 @@
     let i;
     do { i = Math.floor(Math.random() * tracks.length); } while (i === exclude);
     return i;
+  }
+  function applyVolume() {
+    bgm.volume = Math.max(0, Math.min(1, BASE_VOLUME * musicVolume));
   }
   function loadTrack(idx, srcUrl) {
     current = idx;
@@ -123,24 +128,27 @@
       .then(b => { nextBlobUrl = URL.createObjectURL(b); })
       .catch(() => { nextBlobUrl = null; });
   }
-  // 标准解锁路径：先 muted 起播，拿到媒体激活后再取消静音
-  function unlockAudio() {
-    if (unlocked) return;
-    bgm.muted = true;
-    bgm.play().then(() => {
-      bgm.muted = false;
-      bgm.play().then(() => { unlocked = true; }).catch(() => {});
-    }).catch(() => {});
+  // 非静音直接播放
+  function startPlay() {
+    bgm.muted = false;
+    bgm.play().catch(() => {});
   }
 
-  // 首次随机选曲
+  // GMod 加载页标准回调：页面就绪时由 GMod 调用，传入玩家音乐音量
+  window.GameDetails = function(servername, serverurl, mapname, maxplayers, steamid, gamemode, volume, language) {
+    const v = parseFloat(volume);
+    if (!isNaN(v)) { musicVolume = v; applyVolume(); }
+    startPlay();
+  };
+
   loadTrack(pickRandom(-1));
   preloadNext();
 
-  bgm.addEventListener('canplaythrough', unlockAudio);
-  bgm.addEventListener('loadeddata', unlockAudio);
-  window.addEventListener('load', unlockAudio);
-  [300, 1000, 2500, 5000].forEach(t => setTimeout(unlockAudio, t));
+  bgm.addEventListener('canplay', startPlay);
+  bgm.addEventListener('canplaythrough', startPlay);
+  bgm.addEventListener('loadeddata', startPlay);
+  window.addEventListener('load', startPlay);
+  [200, 600, 1500, 3000, 6000].forEach(t => setTimeout(startPlay, t));
 
   // 切歌：优先用预下载好的 Blob，避免网络卡顿
   bgm.addEventListener('ended', () => {
@@ -150,21 +158,12 @@
     } else {
       loadTrack(pickRandom(current));
     }
-    bgm.muted = false;
-    bgm.play().catch(() => {});
+    startPlay();
     preloadNext();
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) unlockAudio();
-  });
-
-  // 兜底：任何交互强制解锁
-  ['click', 'keydown', 'mousemove', 'touchstart', 'wheel'].forEach(evt => {
-    window.addEventListener(evt, () => {
-      unlocked = false;
-      unlockAudio();
-    }, { passive: true });
+    if (!document.hidden) startPlay();
   });
 </script>
 </body>
